@@ -55,7 +55,16 @@ jobs:
 
   build-ipa:
     name: Build unsigned IPA
-    runs-on: xcode-27
+    # Forks often get no xcode-27 machine, so the same build is also queued on the standard image.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: xcode-27
+            xcode: Xcode_27.2
+          - runner: macos-26
+            xcode: Xcode_26.6
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
@@ -76,7 +85,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
+          sudo xcode-select -s /Applications/${{ matrix.xcode }}.app
           xcodebuild -version
 
       - name: Read versions
@@ -167,7 +176,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ios-ipa
+          name: ios-ipa-${{ matrix.runner }}
           path: dist/${{ steps.ipa.outputs.name }}
           if-no-files-found: error
           retention-days: 7
