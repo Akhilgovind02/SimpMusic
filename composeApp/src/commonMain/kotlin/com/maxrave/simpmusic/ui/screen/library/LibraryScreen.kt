@@ -16,6 +16,7 @@
  * Violations will be reported, including DMCA takedown notices to the
  * hosting service or app store.
  */
+/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
 
 package com.maxrave.simpmusic.ui.screen.library
 
@@ -560,7 +561,8 @@ fun LibraryScreen(
         ) {
             LibraryChipType.entries.forEach { type ->
                 // Mix for you left this row for a tab of its own.
-                if (type == LibraryChipType.YOUTUBE_MIX_FOR_YOU) {
+                // Charts came from chart.simpmusic.org, which this build does not contact.
+                if (type == LibraryChipType.YOUTUBE_MIX_FOR_YOU || type == LibraryChipType.CHART) {
                     return@forEach
                 }
                 if (type == LibraryChipType.YOUTUBE_MUSIC_PLAYLIST && !loggedIn) {

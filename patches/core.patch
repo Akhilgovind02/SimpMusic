@@ -1,0 +1,987 @@
+diff --git a/data/src/commonMain/kotlin/com/maxrave/data/repository/CommonRepositoryImpl.kt b/data/src/commonMain/kotlin/com/maxrave/data/repository/CommonRepositoryImpl.kt
+index f18884a..aa1283f 100644
+--- a/data/src/commonMain/kotlin/com/maxrave/data/repository/CommonRepositoryImpl.kt
++++ b/data/src/commonMain/kotlin/com/maxrave/data/repository/CommonRepositoryImpl.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.data.repository
+ 
+@@ -26,7 +27,6 @@ import com.maxrave.domain.data.entities.NotificationEntity
+ import com.maxrave.domain.data.model.cookie.CookieItem
+ import com.maxrave.domain.data.model.library.LibraryCollectionPreview
+ import com.maxrave.domain.data.model.library.LibraryOverview
+-import com.maxrave.domain.data.model.promo.Promo
+ import com.maxrave.domain.data.type.RecentlyType
+ import com.maxrave.domain.manager.DataStoreManager
+ import com.maxrave.domain.manager.NetworkPrefs
+@@ -243,36 +243,6 @@ internal class CommonRepositoryImpl(
+                             if (secret.isNotBlank()) youTube.tidalClientSecret = secret
+                         }
+                 }
+-            // Fetch job: pull the latest TIDAL credentials from GitHub raw on each launch
+-            // (async, non-blocking). On success we persist into DataStore; the observe job
+-            // above then propagates the new values into YouTube reactively.
+-            val tidalRemoteConfigJob =
+-                launch {
+-                    youTube
+-                        .getTidalRemoteConfig(dev = isDevBuild)
+-                        .onSuccess { config ->
+-                            // Persist only non-blank fields so a malformed/partial file never
+-                            // wipes a previously cached value. No need to diff against the current
+-                            // value — the observe job's distinctUntilChanged already prevents
+-                            // redundant pushes into YouTube.
+-                            config.tidalClientId
+-                                ?.takeIf { it.isNotBlank() }
+-                                ?.let { dataStoreManager.setTidalClientId(it) }
+-                            config.tidalClientSecret
+-                                ?.takeIf { it.isNotBlank() }
+-                                ?.let { dataStoreManager.setTidalClientSecret(it) }
+-                            // Home decides the banner from whatever block is saved when its turn
+-                            // comes: a fetch that lands first serves this launch, a slower one the
+-                            // next. No block means no campaign, so "[]" clears it; an unchanged block
+-                            // costs nothing, DataStore skips equal writes.
+-                            dataStoreManager.putString(
+-                                Promo.cacheKey(isDevBuild),
+-                                config.promos?.toString() ?: "[]",
+-                            )
+-                        }.onFailure {
+-                            Logger.e("RemoteConfig", "TIDAL remote config fetch failed: ${it.message}")
+-                        }
+-                }
+             val aiClientProviderJob =
+                 launch {
+                     dataStoreManager.aiProvider.collectLatest { provider ->
+diff --git a/data/src/commonMain/kotlin/com/maxrave/data/repository/PlaylistRepositoryImpl.kt b/data/src/commonMain/kotlin/com/maxrave/data/repository/PlaylistRepositoryImpl.kt
+index 6574a16..40e3264 100644
+--- a/data/src/commonMain/kotlin/com/maxrave/data/repository/PlaylistRepositoryImpl.kt
++++ b/data/src/commonMain/kotlin/com/maxrave/data/repository/PlaylistRepositoryImpl.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.data.repository
+ 
+@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.flow.firstOrNull
+ import kotlinx.coroutines.flow.flow
++import kotlinx.coroutines.flow.flowOf
+ import kotlinx.coroutines.flow.flowOn
+ import kotlinx.coroutines.flow.lastOrNull
+ import kotlinx.coroutines.withContext
+@@ -921,23 +923,6 @@ internal class PlaylistRepositoryImpl(
+             emit(localDataSource.getYourYouTubePlaylistList(emailPageId))
+         }.flowOn(Dispatchers.IO)
+ 
+-    override fun getChartPlaylist(): Flow<Resource<List<ChartItem>>> =
+-        flow {
+-            youTube
+-                .getSimpMusicChart()
+-                .onSuccess { response ->
+-                    val data = response.data?.filterNotNull() ?: emptyList()
+-                    val result =
+-                        data.mapNotNull {
+-                            ChartItem(
+-                                name = it.name ?: return@mapNotNull null,
+-                                ytPlaylistId = it.youtubePlaylistId ?: return@mapNotNull null,
+-                            )
+-                        }
+-                    emit(Resource.Success(result))
+-                }.onFailure { exception ->
+-                    exception.printStackTrace()
+-                    emit(Resource.Error<List<ChartItem>>(exception.message ?: "Unknown error"))
+-                }
+-        }.flowOn(Dispatchers.IO)
+-}
+\ No newline at end of file
++    // The chart list came from chart.simpmusic.org, which this build does not contact.
++    override fun getChartPlaylist(): Flow<Resource<List<ChartItem>>> = flowOf(Resource.Success(emptyList<ChartItem>()))
++}
+diff --git a/data/src/commonMain/kotlin/com/maxrave/data/repository/UpdateRepositoryImpl.kt b/data/src/commonMain/kotlin/com/maxrave/data/repository/UpdateRepositoryImpl.kt
+index 09ec0dd..bf47046 100644
+--- a/data/src/commonMain/kotlin/com/maxrave/data/repository/UpdateRepositoryImpl.kt
++++ b/data/src/commonMain/kotlin/com/maxrave/data/repository/UpdateRepositoryImpl.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.data.repository
+ 
+@@ -28,29 +29,14 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.IO
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.flow
++import kotlinx.coroutines.flow.flowOf
+ import kotlinx.coroutines.flow.flowOn
+ 
+ internal class UpdateRepositoryImpl(
+     private val youTube: YouTube,
+ ) : UpdateRepository {
+     override fun checkForGithubReleaseUpdate(): Flow<Resource<UpdateData>> =
+-        flow {
+-            youTube
+-                .checkForGithubReleaseUpdate()
+-                .onSuccess { response ->
+-                    emit(
+-                        Resource.Success(
+-                            UpdateData(
+-                                tagName = response.tagName ?: "",
+-                                releaseTime = response.publishedAt ?: "",
+-                                body = response.body ?: "",
+-                            ),
+-                        ),
+-                    )
+-                }.onFailure {
+-                    emit(Resource.Error<UpdateData>(it.errorText ?: "Unknown error"))
+-                }
+-        }.flowOn(Dispatchers.IO)
++        flowOf(Resource.Error<UpdateData>("Update checks are off in this build"))
+ 
+     override fun checkForFdroidUpdate(): Flow<Resource<UpdateData>> =
+         flow {
+diff --git a/domain/src/commonMain/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSource.kt b/domain/src/commonMain/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSource.kt
+index 061b0fe..1b9ad70 100644
+--- a/domain/src/commonMain/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSource.kt
++++ b/domain/src/commonMain/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSource.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.domain.data.model.lyrics
+ 
+@@ -43,8 +44,11 @@ data class LyricsSourceSetting(
+ 
+ /** Reads and writes the user's list as settings keep it: `simpmusic:1,lrclib:0,…`, in order. */
+ object LyricsSourceOrder {
+-    /** The four a user could pick as the main provider before there was a list. */
+-    private val MAIN_PROVIDERS = listOf(LyricsSource.SIMPMUSIC, LyricsSource.YOUTUBE, LyricsSource.LRCLIB, LyricsSource.BETTER_LYRICS)
++    /** Every source this build may ask: all but the SimpMusic server. */
++    private val SOURCES = LyricsSource.entries - LyricsSource.SIMPMUSIC
++
++    /** The ones a user could pick as the main provider before there was a list. */
++    private val MAIN_PROVIDERS = listOf(LyricsSource.YOUTUBE, LyricsSource.LRCLIB, LyricsSource.BETTER_LYRICS)
+ 
+     /**
+      * The list in [stored]. Someone who never changed it gets the [mainProvider] they had picked on top and
+@@ -58,19 +62,19 @@ object LyricsSourceOrder {
+         mainProvider: String,
+         spotifyOn: Boolean,
+     ): List<LyricsSourceSetting> {
+-        val main = LyricsSource.entries.firstOrNull { it.id == mainProvider } ?: LyricsSource.SIMPMUSIC
++        val main = SOURCES.firstOrNull { it.id == mainProvider } ?: LyricsSource.LRCLIB
+         val known =
+             stored
+                 .orEmpty()
+                 .split(',')
+                 .mapNotNull { row ->
+-                    LyricsSource.entries
++                    SOURCES
+                         .firstOrNull { it.id == row.substringBefore(':').trim() }
+                         ?.let { LyricsSourceSetting(it, row.substringAfter(':', "").trim() == "1") }
+                 }.distinctBy { it.source }
+         val untouched = known.isEmpty()
+         val added =
+-            LyricsSource.entries
++            SOURCES
+                 .filter { source -> known.none { it.source == source } }
+                 .sortedByDescending { untouched && it == main }
+                 .map { LyricsSourceSetting(it, enabled = it != LyricsSource.YOUTUBE || (untouched && it == main)) }
+diff --git a/domain/src/commonTest/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSourceOrderTest.kt b/domain/src/commonTest/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSourceOrderTest.kt
+index 9fc4a82..81b24b2 100644
+--- a/domain/src/commonTest/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSourceOrderTest.kt
++++ b/domain/src/commonTest/kotlin/com/maxrave/domain/data/model/lyrics/LyricsSourceOrderTest.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.domain.data.model.lyrics
+ 
+@@ -39,7 +40,7 @@ class LyricsSourceOrderTest {
+     @Test
+     fun theOldMainProviderStaysOnTop() {
+         val default = LyricsSourceOrder.read(null, "simpmusic", spotifyOn = false)
+-        assertEquals(listOf(SIMPMUSIC, SPOTIFY, LRCLIB, BETTER_LYRICS, LRC_RED, KUGOU, NETEASE, YOUTUBE), default.map { it.source })
++        assertEquals(listOf(LRCLIB, SPOTIFY, BETTER_LYRICS, LRC_RED, KUGOU, NETEASE, YOUTUBE), default.map { it.source })
+         assertFalse(default.enabled(YOUTUBE))
+         assertFalse(default.enabled(SPOTIFY))
+ 
+@@ -52,7 +53,7 @@ class LyricsSourceOrderTest {
+     @Test
+     fun aSavedListComesBackAsItWas() {
+         val saved =
+-            listOf(KUGOU, LRCLIB, YOUTUBE, SIMPMUSIC, BETTER_LYRICS, SPOTIFY, LRC_RED, NETEASE)
++            listOf(KUGOU, LRCLIB, YOUTUBE, BETTER_LYRICS, SPOTIFY, LRC_RED, NETEASE)
+                 .map { LyricsSourceSetting(it, enabled = it != LRCLIB) }
+         assertEquals(saved, LyricsSourceOrder.read(LyricsSourceOrder.write(saved), "lrclib", spotifyOn = true))
+         assertEquals("youtube", LyricsSourceOrder.mainProvider(saved))
+@@ -61,15 +62,16 @@ class LyricsSourceOrderTest {
+     @Test
+     fun unknownNamesGoAndMissingSourcesJoinAtTheBottom() {
+         val list = LyricsSourceOrder.read("gone:1,lrclib:0,lrclib:1,simpmusic:1", "simpmusic", spotifyOn = false)
+-        assertEquals(listOf(LRCLIB, SIMPMUSIC), list.take(2).map { it.source })
++        assertEquals(LRCLIB, list.first().source)
++        assertTrue(list.none { it.source == SIMPMUSIC })
+         assertFalse(list.enabled(LRCLIB))
+-        assertEquals(LyricsSource.entries.size, list.size)
++        assertEquals(LyricsSource.entries.size - 1, list.size)
+         assertTrue(list.enabled(KUGOU))
+         assertFalse(list.enabled(YOUTUBE))
+     }
+ 
+     @Test
+-    fun noMainProviderWhenAllFourAreOff() {
++    fun noMainProviderWhenAllAreOff() {
+         assertNull(LyricsSourceOrder.mainProvider(listOf(LyricsSourceSetting(SIMPMUSIC, false), LyricsSourceSetting(KUGOU, true))))
+     }
+ }
+diff --git a/service/discord/src/commonMain/kotlin/org/simpmusic/discord/DiscordRpc.kt b/service/discord/src/commonMain/kotlin/org/simpmusic/discord/DiscordRpc.kt
+index ca7b58b..77a6bd2 100644
+--- a/service/discord/src/commonMain/kotlin/org/simpmusic/discord/DiscordRpc.kt
++++ b/service/discord/src/commonMain/kotlin/org/simpmusic/discord/DiscordRpc.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package org.simpmusic.discord
+ 
+@@ -87,8 +88,7 @@ class DiscordRpc(
+         val endTime = now + ((durationMillis - currentPlaybackTimeMillis) / playbackSpeed).toLong()
+         val buttons =
+             listOf(
+-                "Listen on SimpMusic" to "https://simpmusic.org/app/watch?v=${song.videoId}",
+-                "Visit SimpMusic" to "https://github.com/maxrave-dev/SimpMusic",
++                "Listen on YouTube Music" to "https://music.youtube.com/watch?v=${song.videoId}",
+             )
+         gateway.sendPresence(
+             Presence(
+@@ -103,7 +103,6 @@ class DiscordRpc(
+                             assets =
+                                 Assets(
+                                     largeImage = song.thumbnails?.let { externalImage(it) },
+-                                    smallImage = externalImage(APP_ICON),
+                                     largeText = song.albumName,
+                                     smallText = song.artistName?.firstOrNull(),
+                                 ),
+@@ -155,7 +154,5 @@ class DiscordRpc(
+         const val APP_NAME = "SimpMusic"
+         const val TYPE_LISTENING = 2
+         const val USER_AGENT = "Discord-Android/314013;RNA"
+-        const val APP_ICON =
+-            "https://api.simpmusic.org/storage/v1/object/public/images/logo.png"
+     }
+ }
+diff --git a/service/kizzy/src/commonMain/kotlin/com/my/kizzy/DiscordRPC.kt b/service/kizzy/src/commonMain/kotlin/com/my/kizzy/DiscordRPC.kt
+index 1f39f05..f478b03 100644
+--- a/service/kizzy/src/commonMain/kotlin/com/my/kizzy/DiscordRPC.kt
++++ b/service/kizzy/src/commonMain/kotlin/com/my/kizzy/DiscordRPC.kt
+@@ -1,3 +1,4 @@
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ package com.my.kizzy
+ 
+ import com.maxrave.domain.data.entities.SongEntity
+@@ -29,13 +30,12 @@ class DiscordRPC(
+             details = song.title,
+             state = song.artistName?.joinToString(", "),
+             largeImage = song.thumbnails?.let { RpcImage.ExternalImage(it) },
+-            smallImage = RpcImage.ExternalImage(APP_ICON),
++            smallImage = null,
+             largeText = song.albumName,
+             smallText = song.artistName?.firstOrNull(),
+             buttons =
+                 listOf(
+-                    "Listen on SimpMusic" to "https://simpmusic.org/app/watch?v=${song.videoId}",
+-                    "Visit SimpMusic" to "https://github.com/maxrave-dev/SimpMusic",
++                    "Listen on YouTube Music" to "https://music.youtube.com/watch?v=${song.videoId}",
+                 ),
+             type = Type.LISTENING,
+             since = currentTime,
+@@ -48,7 +48,5 @@ class DiscordRPC(
+     companion object {
+         private const val APPLICATION_ID = "1271273225120125040"
+         private const val APP_NAME: String = "SimpMusic"
+-        private const val APP_ICON: String =
+-            "https://api.simpmusic.org/storage/v1/object/public/images/logo.png"
+     }
+ }
+\ No newline at end of file
+diff --git a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt
+index a10eaf1..6ada7e5 100644
+--- a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt
++++ b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.kotlinytmusicscraper
+ 
+@@ -75,14 +76,11 @@ import com.maxrave.kotlinytmusicscraper.models.response.NextResponse
+ import com.maxrave.kotlinytmusicscraper.models.response.PipedResponse
+ import com.maxrave.kotlinytmusicscraper.models.response.PlayerResponse
+ import com.maxrave.kotlinytmusicscraper.models.response.SearchResponse
+-import com.maxrave.kotlinytmusicscraper.models.response.SimpMusicChartResponse
+ import com.maxrave.kotlinytmusicscraper.models.response.TidalSearchResponse
+ import com.maxrave.kotlinytmusicscraper.models.response.TidalOAuthResponse
+-import com.maxrave.kotlinytmusicscraper.models.response.RemoteConfig
+ import com.maxrave.kotlinytmusicscraper.models.response.toLikeStatus
+ import com.maxrave.kotlinytmusicscraper.models.response.toListAccountInfo
+ import com.maxrave.kotlinytmusicscraper.models.simpmusic.FdroidResponse
+-import com.maxrave.kotlinytmusicscraper.models.simpmusic.GithubResponse
+ import com.maxrave.kotlinytmusicscraper.models.sponsorblock.SkipSegments
+ import com.maxrave.kotlinytmusicscraper.models.youtube.GhostResponse
+ import com.maxrave.kotlinytmusicscraper.models.youtube.Transcript
+@@ -933,11 +931,6 @@ class YouTube {
+             ytMusic.getSkipSegments(videoId).body<List<SkipSegments>>()
+         }
+ 
+-    suspend fun checkForGithubReleaseUpdate(): Result<GithubResponse> =
+-        runCatching {
+-            ytMusic.checkForGithubReleaseUpdate().body<GithubResponse>()
+-        }
+-
+     suspend fun checkForFdroidUpdate(): Result<FdroidResponse> =
+         runCatching {
+             ytMusic.checkForFdroidUpdate().body<FdroidResponse>()
+@@ -2469,20 +2462,6 @@ class YouTube {
+             ytMusic.removeFromLiked(mediaId).status.value
+         }
+ 
+-    suspend fun getSimpMusicChart() =
+-        runCatching {
+-            ytMusic.getSimpMusicChart().body<SimpMusicChartResponse>()
+-        }
+-
+-    /**
+-     * Fetch the remote app config (TIDAL credentials) from GitHub raw.
+-     * Returns a [Result] so callers can fall back silently when the fetch/parse fails.
+-     */
+-    suspend fun getTidalRemoteConfig(dev: Boolean = false): Result<RemoteConfig> =
+-        runCatching {
+-            ytMusic.getTidalRemoteConfig(dev)
+-        }
+-
+     /**
+      * Ensure a valid Tidal OAuth token is available, refreshing if expired.
+      * In-memory only — token is re-fetched on each app launch (follows Spotify auth pattern).
+diff --git a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt
+index 4afadf4..1c3393c 100644
+--- a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt
++++ b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.kotlinytmusicscraper
+ 
+@@ -46,7 +47,6 @@ import com.maxrave.kotlinytmusicscraper.models.body.PerformCommentActionBody
+ import com.maxrave.kotlinytmusicscraper.models.body.PlayerBody
+ import com.maxrave.kotlinytmusicscraper.models.body.SearchBody
+ import com.maxrave.kotlinytmusicscraper.models.response.DownloadProgress
+-import com.maxrave.kotlinytmusicscraper.models.response.RemoteConfig
+ import com.maxrave.kotlinytmusicscraper.utils.parseCookieString
+ import com.maxrave.kotlinytmusicscraper.utils.sha1
+ import com.maxrave.ktorext.curl.CurlLogger
+@@ -662,12 +662,6 @@ class Ytmusic {
+         parameter("prettyPrint", false)
+     }
+ 
+-    suspend fun getSimpMusicChart() =
+-        httpClient.get("https://chart.simpmusic.org/api/playlists") {
+-            accept(ContentType.Application.Json)
+-            contentType(ContentType.Application.Json)
+-        }
+-
+     suspend fun test403Error(url: String): Boolean = httpClient.get(url).status.value in 200..299
+ 
+     suspend fun player(
+@@ -921,11 +915,6 @@ class Ytmusic {
+             parameter("service", "YouTube")
+         }
+ 
+-    suspend fun checkForGithubReleaseUpdate() =
+-        httpClient.get("https://api.github.com/repos/maxrave-dev/SimpMusic/releases/latest") {
+-            contentType(ContentType.Application.Json)
+-        }
+-
+     suspend fun checkForFdroidUpdate() =
+         httpClient.get("https://f-droid.org/api/v1/packages/com.maxrave.simpmusic") {
+             contentType(ContentType.Application.Json)
+@@ -1650,35 +1639,10 @@ class Ytmusic {
+         parameter("deviceType", "BROWSER")
+     }
+ 
+-    /**
+-     * Fetch the remote app config (TIDAL credentials) from GitHub raw.
+-     *
+-     * raw.githubusercontent.com serves .json files as `text/plain`, so Ktor's
+-     * ContentNegotiation will not auto-deserialize the body. We read it as text and parse
+-     * it explicitly with [normalJson] (which ignores unknown keys for forward-compat).
+-     */
+-    suspend fun getTidalRemoteConfig(dev: Boolean = false): RemoteConfig {
+-        val text =
+-            httpClient
+-                .get(if (dev) REMOTE_CONFIG_DEV_URL else TIDAL_REMOTE_CONFIG_URL) {
+-                    accept(ContentType.Application.Json)
+-                }.bodyAsText()
+-        return normalJson.decodeFromString(RemoteConfig.serializer(), text)
+-    }
+-
+     companion object {
+         private const val TIDAL_AUTH_URL = "https://auth.tidal.com/v1/oauth2/token"
+         private const val TIDAL_SEARCH_URL = "https://tidal.com/v2/client-search/"
+ 
+-        // Remote config (TIDAL credentials) hosted on GitHub raw, fetched on each app launch.
+-        // Credentials are NOT hard-coded in source — they live only in this remote file,
+-        // kept in a separate repo (simpmusic-files) so the main repo stays credential-free.
+-        const val TIDAL_REMOTE_CONFIG_URL =
+-            "https://raw.githubusercontent.com/maxrave-dev/simpmusic-files/refs/heads/main/remote-config.json"
+-
+-        // Read by dev builds only, so a banner can be tried out without any real user seeing it.
+-        const val REMOTE_CONFIG_DEV_URL =
+-            "https://raw.githubusercontent.com/maxrave-dev/simpmusic-files/refs/heads/main/remote-config-dev.json"
+     }
+ }
+ 
+diff --git a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/FaradayCipherEngine.kt b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/FaradayCipherEngine.kt
+index 9a616f5..b2422e9 100644
+--- a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/FaradayCipherEngine.kt
++++ b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/FaradayCipherEngine.kt
+@@ -18,6 +18,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.kotlinytmusicscraper.cipher
+ 
+@@ -33,7 +34,7 @@ import kotlin.time.Clock
+ 
+ /**
+  * Solves YouTube's signature and `n` challenges locally, using the remote player table published at
+- * [PLAYER_CONFIG_URL].
++ * [METROLIST_PLAYER_CONFIG_URL].
+  *
+  * The table does NOT contain decoded signatures — it only names the function and class inside
+  * YouTube's own player JS that perform the work. The player script is still downloaded and executed
+@@ -65,12 +66,8 @@ class FaradayCipherEngine(
+         val nParameters: Map<String, String>,
+     )
+ 
+-    // Our table first, Metrolist's to fill the hashes ours has not published yet. The two never
+-    // disagree on sig/nClass/sts (checked 2026-10-27), so the order only decides which is asked first.
+     private val stores =
+-        listOf(PLAYER_CONFIG_URL, METROLIST_PLAYER_CONFIG_URL).map {
+-            RemotePlayerConfigStore(httpClient, InMemoryPlayerConfigRepository(it), logger)
+-        }
++        listOf(RemotePlayerConfigStore(httpClient, InMemoryPlayerConfigRepository(METROLIST_PLAYER_CONFIG_URL), logger))
+ 
+     /**
+      * Serialises every public entry point.
+@@ -272,17 +269,7 @@ class FaradayCipherEngine(
+     companion object {
+         private const val TAG = "FaradayCipherEngine"
+ 
+-        /**
+-         * The published player table.
+-         *
+-         * Both gates inside [RemotePlayerConfigStore] have to accept this URL: it must end in
+-         * `/player_configs.json`, and its path must sit under the repository the store whitelists.
+-         * A URL that fails either gate makes the store return null with no error anywhere.
+-         */
+-        const val PLAYER_CONFIG_URL: String =
+-            "https://raw.githubusercontent.com/maxrave-dev/simpmusic-files/main/registry/player_configs.json"
+-
+-        /** Metrolist's own table — same schema, already whitelisted by [RemotePlayerConfigStore]. */
++        /** Metrolist's published player table. [RemotePlayerConfigStore] must whitelist this URL. */
+         const val METROLIST_PLAYER_CONFIG_URL: String =
+             "https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json"
+ 
+diff --git a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/RemotePlayerConfigStore.kt b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/RemotePlayerConfigStore.kt
+index 02d76a6..faad4ba 100644
+--- a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/RemotePlayerConfigStore.kt
++++ b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/cipher/RemotePlayerConfigStore.kt
+@@ -18,6 +18,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.kotlinytmusicscraper.cipher
+ 
+@@ -430,12 +431,8 @@ class RemotePlayerConfigStore(
+             ?.takeIf { url ->
+                 url.protocol.name == "https" &&
+                     when (url.host) {
+-                        // Our own published table comes first; the MetrolistGroup paths stay so that
+-                        // pointing [FaradayCipherEngine.PLAYER_CONFIG_URL] back at upstream is a
+-                        // one-line change if our registry ever stops being published.
+                         "raw.githubusercontent.com" ->
+-                            url.encodedPath.startsWith("/maxrave-dev/simpmusic-files/") ||
+-                                url.encodedPath.startsWith("/MetrolistGroup/faraday/")
++                            url.encodedPath.startsWith("/MetrolistGroup/faraday/")
+                         "cdn.jsdelivr.net" -> url.encodedPath.startsWith("/gh/MetrolistGroup/faraday@")
+                         "github.com" -> url.encodedPath.startsWith("/MetrolistGroup/faraday/releases/download/")
+                         else -> false
+diff --git a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/models/YTItem.kt b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/models/YTItem.kt
+index b205b70..4ac0601 100644
+--- a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/models/YTItem.kt
++++ b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/models/YTItem.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package com.maxrave.kotlinytmusicscraper.models
+ 
+@@ -67,7 +68,7 @@ data class SongItem(
+     val isLive: Boolean = false,
+ ) : YTItem() {
+     override val shareLink: String
+-        get() = "https://simpmusic.org/app/watch?v=$id"
++        get() = "https://music.youtube.com/watch?v=$id"
+     override val type: YTItemType
+         get() = YTItemType.SONG
+ 
+@@ -97,7 +98,7 @@ data class VideoItem(
+     val isLive: Boolean = false,
+ ) : YTItem() {
+     override val shareLink: String
+-        get() = "https://simpmusic.org/app/watch?v=$id"
++        get() = "https://music.youtube.com/watch?v=$id"
+     override val type: YTItemType
+         get() = YTItemType.VIDEO
+ }
+@@ -114,7 +115,7 @@ data class AlbumItem(
+     override val explicit: Boolean = false,
+ ) : YTItem() {
+     override val shareLink: String
+-        get() = "https://simpmusic.org/app/playlist?list=$playlistId"
++        get() = "https://music.youtube.com/playlist?list=$playlistId"
+     override val type: YTItemType
+         get() = YTItemType.ALBUM
+ }
+@@ -132,7 +133,7 @@ data class PlaylistItem(
+     override val explicit: Boolean
+         get() = false
+     override val shareLink: String
+-        get() = "https://simpmusic.org/app/playlist?list=$id"
++        get() = "https://music.youtube.com/playlist?list=$id"
+     override val type: YTItemType
+         get() = YTItemType.PLAYLIST
+ }
+@@ -148,7 +149,7 @@ data class ArtistItem(
+     override val explicit: Boolean
+         get() = false
+     override val shareLink: String
+-        get() = "https://simpmusic.org/app/channel/$id"
++        get() = "https://music.youtube.com/channel/$id"
+     override val type: YTItemType
+         get() = YTItemType.ARTIST
+ }
+diff --git a/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyrics.kt b/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyrics.kt
+index aaf4208..426b99a 100644
+--- a/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyrics.kt
++++ b/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyrics.kt
+@@ -16,6 +16,7 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package org.simpmusic.lyrics
+ 
+@@ -31,9 +32,7 @@ import io.ktor.client.plugins.compression.ContentEncoding
+ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+ import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
+ import io.ktor.client.plugins.cookies.HttpCookies
+-import io.ktor.client.plugins.defaultRequest
+ import io.ktor.client.request.HttpRequestBuilder
+-import io.ktor.client.request.delete
+ import io.ktor.client.request.forms.FormDataContent
+ import io.ktor.client.request.get
+ import io.ktor.client.request.header
+@@ -47,11 +46,6 @@ import io.ktor.http.parameters
+ import io.ktor.serialization.kotlinx.json.json
+ import kotlinx.serialization.json.Json
+ import org.simpmusic.lyrics.am.AMTokenManager
+-import org.simpmusic.lyrics.models.request.AudioAnalysisBody
+-import org.simpmusic.lyrics.models.request.DeleteBody
+-import org.simpmusic.lyrics.models.request.LyricsBody
+-import org.simpmusic.lyrics.models.request.TranslatedLyricsBody
+-import org.simpmusic.lyrics.models.request.VoteBody
+ 
+ class SimpMusicLyrics {
+     private var httpClient = createClient()
+@@ -62,8 +56,6 @@ class SimpMusicLyrics {
+             httpClient = createClient()
+         }
+ 
+-    private val baseUrl = "https://api-lyrics.simpmusic.org/v1/"
+-
+     private val amTokenManager = AMTokenManager()
+ 
+     private fun createClient() =
+@@ -96,9 +88,6 @@ class SimpMusicLyrics {
+                 gzip(0.9F)
+                 deflate(0.8F)
+             }
+-            defaultRequest {
+-                url("https://api-lyrics.simpmusic.org/v1")
+-            }
+             if (proxy != null) {
+                 engine {
+                     proxy = this@SimpMusicLyrics.proxy
+@@ -106,20 +95,11 @@ class SimpMusicLyrics {
+             }
+         }
+ 
+-    private fun HttpRequestBuilder.buildDefaultHeaders(
+-        timestamp: String? = null,
+-        hmac: String? = null,
+-    ) {
++    private fun HttpRequestBuilder.buildDefaultHeaders() {
+         headers {
+             header(HttpHeaders.Accept, "application/json")
+             header(HttpHeaders.UserAgent, "SimpMusicLyrics/1.0")
+             header(HttpHeaders.ContentType, "application/json")
+-            timestamp?.let {
+-                header("X-Timestamp", it)
+-            }
+-            hmac?.let {
+-                header("X-HMAC", it)
+-            }
+         }
+     }
+ 
+@@ -136,107 +116,6 @@ class SimpMusicLyrics {
+         }
+     }
+ 
+-    suspend fun findLyricsByVideoId(videoId: String) =
+-        httpClient.get(baseUrl + videoId) {
+-            buildDefaultHeaders()
+-        }
+-
+-    suspend fun findTranslatedLyrics(
+-        videoId: String,
+-        language: String,
+-    ) = httpClient.get(baseUrl + "translated/$videoId/$language") {
+-        buildDefaultHeaders()
+-    }
+-
+-    suspend fun insertLyrics(
+-        lyricsBody: LyricsBody,
+-        hmacTimestamp: Pair<String, String>,
+-    ) = httpClient.post {
+-        buildDefaultHeaders(
+-            timestamp = hmacTimestamp.second,
+-            hmac = hmacTimestamp.first,
+-        )
+-        setBody(lyricsBody)
+-    }
+-
+-    suspend fun insertTranslatedLyrics(
+-        translatedLyricsBody: TranslatedLyricsBody,
+-        hmacTimestamp: Pair<String, String>,
+-    ) = httpClient.post(baseUrl + "translated") {
+-        buildDefaultHeaders(
+-            timestamp = hmacTimestamp.second,
+-            hmac = hmacTimestamp.first,
+-        )
+-        setBody(translatedLyricsBody)
+-    }
+-
+-    suspend fun insertAudioAnalysis(
+-        audioAnalysisBody: AudioAnalysisBody,
+-        hmacTimestamp: Pair<String, String>,
+-    ) = httpClient.post(baseUrl + "audio-analysis") {
+-        buildDefaultHeaders(
+-            timestamp = hmacTimestamp.second,
+-            hmac = hmacTimestamp.first,
+-        )
+-        setBody(audioAnalysisBody)
+-    }
+-
+-    suspend fun deleteLyrics(
+-        body: DeleteBody,
+-        hmacTimestamp: Pair<String, String>,
+-    ) = httpClient.delete {
+-        buildDefaultHeaders(
+-            timestamp = hmacTimestamp.second,
+-            hmac = hmacTimestamp.first,
+-        )
+-        setBody(body)
+-    }
+-
+-    suspend fun deleteTranslatedLyrics(
+-        body: DeleteBody,
+-        hmacTimestamp: Pair<String, String>,
+-    ) = httpClient.delete(baseUrl + "translated") {
+-        buildDefaultHeaders(
+-            timestamp = hmacTimestamp.second,
+-            hmac = hmacTimestamp.first,
+-        )
+-        setBody(body)
+-    }
+-
+-    suspend fun voteLyrics(
+-        id: String,
+-        upvote: Boolean,
+-        hmacTimestamp: Pair<String, String>,
+-    ) = httpClient.post(baseUrl + "vote") {
+-        buildDefaultHeaders(
+-            timestamp = hmacTimestamp.second,
+-            hmac = hmacTimestamp.first,
+-        )
+-        setBody(
+-            VoteBody(
+-                id = id,
+-                vote = if (upvote) 1 else 0, // 1 for upvote, 0 for downvote
+-            ),
+-        )
+-    }
+-
+-    suspend fun voteTranslatedLyrics(
+-        id: String,
+-        upvote: Boolean,
+-        hmacTimestamp: Pair<String, String>,
+-    ) = httpClient.post(baseUrl + "translated/vote") {
+-        buildDefaultHeaders(
+-            timestamp = hmacTimestamp.second,
+-            hmac = hmacTimestamp.first,
+-        )
+-        setBody(
+-            VoteBody(
+-                id = id,
+-                vote = if (upvote) 1 else 0, // 1 for upvote, 0 for downvote
+-            ),
+-        )
+-    }
+-
+     suspend fun searchLrclibLyrics(
+         q_track: String,
+         q_artist: String,
+diff --git a/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyricsClient.kt b/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyricsClient.kt
+index 7002c2e..4e7bce3 100644
+--- a/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyricsClient.kt
++++ b/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/SimpMusicLyricsClient.kt
+@@ -16,16 +16,12 @@
+  * Violations will be reported, including DMCA takedown notices to the
+  * hosting service or app store.
+  */
++/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
+ 
+ package org.simpmusic.lyrics
+ 
+-import com.maxrave.ktorext.crypto.Hmac
+-import com.maxrave.ktorext.crypto.HmacUri
+-import com.maxrave.logger.Logger
+ import io.ktor.client.call.body
+-import io.ktor.client.statement.HttpResponse
+ import io.ktor.client.statement.bodyAsText
+-import io.ktor.http.isSuccess
+ import org.simpmusic.lyrics.am.AMAlbumResource
+ import org.simpmusic.lyrics.am.AMSongWithAlbum
+ import org.simpmusic.lyrics.am.parseAMHlsVariants
+@@ -33,10 +29,8 @@ import org.simpmusic.lyrics.am.pickAMRendition
+ import org.simpmusic.lyrics.am.AMArtistResource
+ import org.simpmusic.lyrics.am.AMSearchResponse
+ import org.simpmusic.lyrics.models.request.AudioAnalysisBody
+-import org.simpmusic.lyrics.models.request.DeleteBody
+ import org.simpmusic.lyrics.models.request.LyricsBody
+ import org.simpmusic.lyrics.models.request.TranslatedLyricsBody
+-import org.simpmusic.lyrics.models.response.BaseResponse
+ import org.simpmusic.lyrics.models.response.BetterLyricsResponse
+ import org.simpmusic.lyrics.models.response.LrclibObject
+ import org.simpmusic.lyrics.models.response.LyricsResponse
+@@ -45,8 +39,6 @@ import org.simpmusic.lyrics.parser.parseLrclibLyrics
+ import com.maxrave.domain.utils.trackMatchScore
+ import kotlin.math.abs
+ 
+-private const val TAG = "SimpMusicLyricsClient"
+-
+ /** An error the SimpMusic Lyrics API answered with; [code] 404 means nobody has added that song yet. */
+ class SimpMusicLyricsApiException(
+     val code: Int,
+@@ -54,122 +46,45 @@ class SimpMusicLyricsApiException(
+ ) : Exception(message)
+ 
+ class SimpMusicLyricsClient {
+-    private val algorithm = ""
+-
+-    private val hmacService = Hmac("HmacSHA256", "simpmusic-lyrics")
+     private val lyricsService = SimpMusicLyrics()
+     private val sourceSearch = LyricsSourceSearch(lyricsService)
+-    private var insertingLyrics: Pair<String?, Boolean> = (null to false)
+-    private val isInsertingLyrics: Boolean
+-        get() = insertingLyrics.second
+-
+-    private var tooManyRequest: Boolean = false
+ 
+-    private var insertingTranslatedLyrics: Pair<String?, Boolean> = (null to false)
+-    private val isInsertingTranslatedLyrics: Boolean
+-        get() = insertingTranslatedLyrics.second
++    // This build never talks to the SimpMusic lyrics server. Every call below answers like the server
++    // does for a song it does not have, so callers go on to their next source.
++    private fun <T> noServer(): Result<T> = Result.failure(SimpMusicLyricsApiException(404, "SimpMusic lyrics server is not used in this build"))
+ 
+-    suspend fun getLyrics(videoId: String): Result<List<LyricsResponse>> =
+-        runCatching {
+-            lyricsService.findLyricsByVideoId(videoId).bodyOrThrow<List<LyricsResponse>>()
+-        }
++    suspend fun getLyrics(videoId: String): Result<List<LyricsResponse>> = noServer()
+ 
+     suspend fun getTranslatedLyrics(
+         videoId: String,
+         language: String,
+-    ): Result<TranslatedLyricsResponse> =
+-        runCatching {
+-            if (language.length != 2) {
+-                throw IllegalArgumentException("Language code must be a 2-letter code")
+-            }
+-            lyricsService.findTranslatedLyrics(videoId, language).bodyOrThrow<TranslatedLyricsResponse>()
+-        }
++    ): Result<TranslatedLyricsResponse> = noServer()
+ 
+-    suspend fun insertLyrics(lyricsBody: LyricsBody): Result<LyricsResponse> =
+-        runCatching {
+-            if (tooManyRequest) {
+-                throw IllegalStateException("Too many requests, please wait before trying again.")
+-            }
+-            if (isInsertingLyrics && insertingLyrics.first == lyricsBody.videoId) {
+-                throw IllegalStateException("Already inserting lyrics, please wait until the current operation is complete.")
+-            }
+-            insertingLyrics = lyricsBody.videoId to true
+-            val hmacTimestamp =
+-                hmacService.getMacTimestampPair(
+-                    HmacUri.BASE_HMAC_URI,
+-                )
+-            lyricsService.insertLyrics(lyricsBody, hmacTimestamp).bodyOrThrow<LyricsResponse>()
+-        }
++    suspend fun insertLyrics(lyricsBody: LyricsBody): Result<LyricsResponse> = noServer()
+ 
+-    suspend fun insertTranslatedLyrics(translatedLyricsBody: TranslatedLyricsBody): Result<TranslatedLyricsResponse> =
+-        runCatching {
+-            if (translatedLyricsBody.language.length != 2) {
+-                throw IllegalArgumentException("Language code must be a 2-letter code")
+-            }
+-            if (isInsertingTranslatedLyrics && insertingTranslatedLyrics.first == translatedLyricsBody.videoId) {
+-                throw IllegalStateException("Already inserting translated lyrics, please wait until the current operation is complete.")
+-            }
+-            insertingTranslatedLyrics = translatedLyricsBody.videoId to true
+-            val hmacTimestamp =
+-                hmacService.getMacTimestampPair(
+-                    HmacUri.TRANSLATED_HMAC_URI,
+-                )
+-            lyricsService.insertTranslatedLyrics(translatedLyricsBody, hmacTimestamp).bodyOrThrow<TranslatedLyricsResponse>()
+-        }
++    suspend fun insertTranslatedLyrics(translatedLyricsBody: TranslatedLyricsBody): Result<TranslatedLyricsResponse> = noServer()
+ 
+-    /** One song's audio analysis; the server merges it into what it holds and answers nothing else. */
+-    suspend fun insertAudioAnalysis(audioAnalysisBody: AudioAnalysisBody): Result<Unit> =
+-        runCatching {
+-            val hmacTimestamp = hmacService.getMacTimestampPair(HmacUri.AUDIO_ANALYSIS_HMAC_URI)
+-            val response = lyricsService.insertAudioAnalysis(audioAnalysisBody, hmacTimestamp)
+-            if (!response.status.isSuccess()) {
+-                throw SimpMusicLyricsApiException(response.status.value, "Audio analysis refused with HTTP ${response.status.value}")
+-            }
+-        }
++    suspend fun insertAudioAnalysis(audioAnalysisBody: AudioAnalysisBody): Result<Unit> = noServer()
+ 
+     suspend fun voteLyrics(
+         lyricsId: String,
+         upvote: Boolean,
+-    ): Result<LyricsResponse> =
+-        runCatching {
+-            val hmacTimestamp =
+-                hmacService.getMacTimestampPair(
+-                    HmacUri.VOTE_HMAC_URI,
+-                )
+-            lyricsService.voteLyrics(lyricsId, upvote, hmacTimestamp).bodyOrThrow<LyricsResponse>()
+-        }
++    ): Result<LyricsResponse> = noServer()
+ 
+     suspend fun voteTranslatedLyrics(
+         translatedLyricsId: String,
+         upvote: Boolean,
+-    ): Result<TranslatedLyricsResponse> =
+-        runCatching {
+-            val hmacTimestamp =
+-                hmacService.getMacTimestampPair(
+-                    HmacUri.VOTE_TRANSLATED_HMAC_URI,
+-                )
+-            lyricsService.voteTranslatedLyrics(translatedLyricsId, upvote, hmacTimestamp).bodyOrThrow<TranslatedLyricsResponse>()
+-        }
++    ): Result<TranslatedLyricsResponse> = noServer()
+ 
+-    /** Deletes lyrics [id] contributed under [contributorEmail]; the server answers 403 when they are someone else's. */
+     suspend fun deleteLyrics(
+         id: String,
+         contributorEmail: String,
+-    ): Result<LyricsResponse> =
+-        runCatching {
+-            val hmacTimestamp = hmacService.getMacTimestampPair(HmacUri.BASE_HMAC_URI)
+-            lyricsService.deleteLyrics(DeleteBody(id, contributorEmail), hmacTimestamp).bodyOrThrow<LyricsResponse>()
+-        }
++    ): Result<LyricsResponse> = noServer()
+ 
+-    /** Deletes translation [id] contributed under [contributorEmail]; the server answers 403 when it is someone else's. */
+     suspend fun deleteTranslatedLyrics(
+         id: String,
+         contributorEmail: String,
+-    ): Result<TranslatedLyricsResponse> =
+-        runCatching {
+-            val hmacTimestamp = hmacService.getMacTimestampPair(HmacUri.TRANSLATED_HMAC_URI)
+-            lyricsService.deleteTranslatedLyrics(DeleteBody(id, contributorEmail), hmacTimestamp).bodyOrThrow<TranslatedLyricsResponse>()
+-        }
++    ): Result<TranslatedLyricsResponse> = noServer()
+ 
+     suspend fun searchLrclibLyrics(
+         q_track: String,
+@@ -335,28 +250,6 @@ class SimpMusicLyricsClient {
+                 .pickAMRendition(minWidth)
+                 ?.uri
+         }
+-
+-    private suspend inline fun <reified T> HttpResponse.bodyOrThrow(): T {
+-        if (this.status.value == 429) {
+-            tooManyRequest = true
+-            Logger.e(TAG, "Too many requests: ${this.status.value}")
+-        } else {
+-            tooManyRequest = false
+-        }
+-        try {
+-            val data = body<BaseResponse<T>>()
+-            if (data.error != null) {
+-                val error = data.error
+-                val message = "Error response: ${error.reason} (code: ${error.code})"
+-                // 404 is the normal answer for a song nobody has added lyrics for, not a failure.
+-                if (error.code == 404) Logger.d(TAG, message) else Logger.e(TAG, message)
+-                throw SimpMusicLyricsApiException(error.code, message)
+-            }
+-            return data.data ?: throw Exception("Response data is null")
+-        } catch (e: Exception) {
+-            throw e
+-        }
+-    }
+ }
+ 
+ /**

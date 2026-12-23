@@ -16,6 +16,7 @@
  * Violations will be reported, including DMCA takedown notices to the
  * hosting service or app store.
  */
+/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
 
 package com.maxrave.simpmusic.ui.screen.home
 
@@ -719,7 +720,6 @@ fun SettingScreen(
     val smartDownloadsCount by viewModel.smartDownloadsCount.collectAsStateWithLifecycle()
     val keepYoutubePlaylistOffline by viewModel.keepYouTubePlaylistOffline.collectAsStateWithLifecycle()
     val localTrackingEnabled by viewModel.localTrackingEnabled.collectAsStateWithLifecycle(initialValue = false)
-    val blogNotificationEnabled by viewModel.blogNotificationEnabled.collectAsStateWithLifecycle()
     val combineLocalAndYouTubeLiked by viewModel.combineLocalAndYouTubeLiked.collectAsStateWithLifecycle()
     val playVideo by remember { viewModel.playVideoInsteadOfAudio.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
     val radioAudioOnly by remember { viewModel.radioAudioOnly.map { it == TRUE } }.collectAsStateWithLifecycle(initialValue = false)
@@ -765,7 +765,6 @@ fun SettingScreen(
     val secureDnsCustomUrl by viewModel.secureDnsCustomUrl.collectAsStateWithLifecycle()
     val offlineOnly by viewModel.offlineOnly.collectAsStateWithLifecycle()
     val mobileQuality by viewModel.mobileQuality.collectAsStateWithLifecycle()
-    val autoCheckUpdate by viewModel.autoCheckUpdate.collectAsStateWithLifecycle()
     val usageStatistics by viewModel.usageStatistics.collectAsStateWithLifecycle()
     val aiProvider by viewModel.aiProvider.collectAsStateWithLifecycle()
     // Stored provider → its name, in the order the picker lists them: OpenAI and Gemini, the presets,
@@ -784,14 +783,11 @@ fun SettingScreen(
     val customOpenAIBaseUrl by viewModel.customOpenAIBaseUrl.collectAsStateWithLifecycle()
     val customOpenAIHeaders by viewModel.customOpenAIHeaders.collectAsStateWithLifecycle()
     val localNetworkPermission = rememberLocalNetworkPermission()
-    val helpBuildLyricsDatabase by viewModel.helpBuildLyricsDatabase.collectAsStateWithLifecycle()
-    val contributor by viewModel.contributor.collectAsStateWithLifecycle()
     val backupDownloaded by viewModel.backupDownloaded.collectAsStateWithLifecycle()
     val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsStateWithLifecycle()
     val autoBackupFrequency by viewModel.autoBackupFrequency.collectAsStateWithLifecycle()
     val autoBackupMaxFiles by viewModel.autoBackupMaxFiles.collectAsStateWithLifecycle()
     val autoBackupLastTime by viewModel.autoBackupLastTime.collectAsStateWithLifecycle()
-    val updateChannel by viewModel.updateChannel.collectAsStateWithLifecycle()
     val enableLiquidGlass by viewModel.enableLiquidGlass.collectAsStateWithLifecycle()
     val liquidGlassTint by viewModel.liquidGlassTint.collectAsStateWithLifecycle()
     val scrollLongText by viewModel.titleMarquee.collectAsStateWithLifecycle()
@@ -835,26 +831,9 @@ fun SettingScreen(
     val crossfadeSkipAlbum by viewModel.crossfadeSkipAlbum.collectAsStateWithLifecycle()
     val castState by viewModel.castState.collectAsStateWithLifecycle()
 
-    val isCheckingUpdate by sharedViewModel.isCheckingUpdate.collectAsStateWithLifecycle()
-
     val hazeState =
         rememberHazeState()
 
-    val checkForUpdateSubtitle by remember {
-        derivedStateOf {
-            if (isCheckingUpdate) {
-                return@derivedStateOf runBlocking { getString(Res.string.checking) }
-            } else {
-                val lastCheckLong = lastCheckUpdate?.toLong() ?: 0L
-                return@derivedStateOf runBlocking {
-                    getString(
-                        Res.string.last_checked_at,
-                        formatLocalTimestamp(lastCheckLong),
-                    )
-                }
-            }
-        }
-    }
     var showAiModelPicker by rememberSaveable { mutableStateOf(false) }
     var showSecureDnsDialog by rememberSaveable { mutableStateOf(false) }
     var showYouTubeAccountDialog by rememberSaveable {
@@ -2310,64 +2289,6 @@ fun SettingScreen(
                         subtitle = stringResource(Res.string.youtube_auto_captions_description),
                         switch = (youtubeAutoCaptions to { viewModel.setYoutubeAutoCaptions(it) }),
                     )
-                    SettingItem(
-                        title = stringResource(Res.string.help_build_lyrics_database),
-                        subtitle = stringResource(Res.string.help_build_lyrics_database_description),
-                        switch = (helpBuildLyricsDatabase to { viewModel.setHelpBuildLyricsDatabase(it) }),
-                    )
-                    SettingItem(
-                        title = stringResource(Res.string.contributor_name),
-                        subtitle = contributor.first.ifEmpty { stringResource(Res.string.anonymous) },
-                        isEnable = helpBuildLyricsDatabase,
-                        onClick = {
-                            viewModel.setAlertData(
-                                SettingAlertState(
-                                    title = runBlocking { getString(Res.string.contributor_name) },
-                                    textField =
-                                        SettingAlertState.TextFieldData(
-                                            label = runBlocking { getString(Res.string.contributor_name) },
-                                            value = "",
-                                        ),
-                                    message = "",
-                                    confirm =
-                                        runBlocking { getString(Res.string.set) } to { state ->
-                                            viewModel.setContributorName(state.textField?.value ?: "")
-                                        },
-                                    dismiss = runBlocking { getString(Res.string.cancel) },
-                                ),
-                            )
-                        },
-                    )
-                    SettingItem(
-                        title = stringResource(Res.string.contributor_email),
-                        subtitle = contributor.second.ifEmpty { stringResource(Res.string.anonymous) },
-                        isEnable = helpBuildLyricsDatabase,
-                        onClick = {
-                            viewModel.setAlertData(
-                                SettingAlertState(
-                                    title = runBlocking { getString(Res.string.contributor_email) },
-                                    textField =
-                                        SettingAlertState.TextFieldData(
-                                            label = runBlocking { getString(Res.string.contributor_email) },
-                                            value = "",
-                                            verifyCodeBlock = {
-                                                if (it.isNotEmpty()) {
-                                                    (it.contains("@")) to runBlocking { getString(Res.string.invalid) }
-                                                } else {
-                                                    true to ""
-                                                }
-                                            },
-                                        ),
-                                    message = "",
-                                    confirm =
-                                        runBlocking { getString(Res.string.set) } to { state ->
-                                            viewModel.setContributorEmail(state.textField?.value ?: "")
-                                        },
-                                    dismiss = runBlocking { getString(Res.string.cancel) },
-                                ),
-                            )
-                        },
-                    )
                 }
             }
             item(key = "AI") {
@@ -3015,25 +2936,6 @@ fun SettingScreen(
             item(key = "backup") {
                 SettingGroup(
                     title = stringResource(Res.string.backup),
-                    footer = {
-                        val beforeUrl = stringResource(Res.string.import_data_intro).substringBefore("https://www.simpmusic.org/tools")
-                        val afterUrl = stringResource(Res.string.import_data_intro).substringAfter("https://www.simpmusic.org/tools")
-                        Text(
-                            buildAnnotatedString {
-                                append(beforeUrl)
-                                withLink(
-                                    LinkAnnotation.Url(
-                                        "https://www.simpmusic.org/tools",
-                                        TextLinkStyles(style = SpanStyle(color = MaterialTheme.colorScheme.primary)),
-                                    ),
-                                ) {
-                                    append("https://www.simpmusic.org/tools")
-                                }
-                                append(afterUrl)
-                            },
-                            style = typo().bodySmall,
-                        )
-                    },
                 ) {
                     SettingItem(
                         title = stringResource(Res.string.backup_downloaded),
@@ -3182,11 +3084,6 @@ fun SettingScreen(
                             navController.navigate(CreditDestination)
                         },
                     )
-                    SettingItem(
-                        title = stringResource(Res.string.auto_check_for_update),
-                        subtitle = stringResource(Res.string.auto_check_for_update_description),
-                        switch = (autoCheckUpdate to { viewModel.setAutoCheckUpdate(it) }),
-                    )
                     // Only builds that can report have the switch: FOSS installs no sink.
                     if (Telemetry.isAvailable) {
                         SettingItem(
@@ -3195,48 +3092,6 @@ fun SettingScreen(
                             switch = (usageStatistics to { viewModel.setUsageStatistics(it) }),
                         )
                     }
-                    SettingItem(
-                        title = stringResource(Res.string.update_channel),
-                        subtitle =
-                            if (updateChannel == DataStoreManager.FDROID) {
-                                "F-Droid"
-                            } else {
-                                "SimpMusic GitHub Release"
-                            },
-                        onClick = {
-                            viewModel.setAlertData(
-                                SettingAlertState(
-                                    title = runBlocking { getString(Res.string.update_channel) },
-                                    selectOne =
-                                        SettingAlertState.SelectData(
-                                            listSelect =
-                                                listOf(
-                                                    (updateChannel == DataStoreManager.FDROID) to "F-Droid",
-                                                    (updateChannel == DataStoreManager.GITHUB) to "SimpMusic GitHub Release",
-                                                ),
-                                        ),
-                                    confirm =
-                                        runBlocking { getString(Res.string.change) } to { state ->
-                                            viewModel.setUpdateChannel(
-                                                when (state.selectOne?.getSelected()) {
-                                                    "F-Droid" -> DataStoreManager.FDROID
-                                                    "SimpMusic GitHub Release" -> DataStoreManager.GITHUB
-                                                    else -> DataStoreManager.GITHUB
-                                                },
-                                            )
-                                        },
-                                    dismiss = runBlocking { getString(Res.string.cancel) },
-                                ),
-                            )
-                        },
-                    )
-                    SettingItem(
-                        title = stringResource(Res.string.check_for_update),
-                        subtitle = checkForUpdateSubtitle,
-                        onClick = {
-                            sharedViewModel.checkForUpdate()
-                        },
-                    )
                     SettingItem(
                         title = stringResource(Res.string.author),
                         subtitle = stringResource(Res.string.maxrave_dev),
@@ -3251,20 +3106,6 @@ fun SettingScreen(
                             uriHandler.openUri("https://x.com/maxrave_dev")
                         },
                     )
-                    SettingItem(
-                        title = stringResource(Res.string.developer_blog),
-                        subtitle = stringResource(Res.string.developer_blog_tagline),
-                        onClick = {
-                            uriHandler.openUri("https://www.simpmusic.org/blogs")
-                        },
-                    )
-                    if (getPlatform() == Platform.Android || getPlatform() == Platform.iOS) {
-                        SettingItem(
-                            title = stringResource(Res.string.blog_notification_title),
-                            subtitle = stringResource(Res.string.blog_notification_description),
-                            switch = (blogNotificationEnabled to { viewModel.setBlogNotificationEnabled(it) }),
-                        )
-                    }
                     SettingItem(
                         title = stringResource(Res.string.buy_me_a_coffee),
                         subtitle = stringResource(Res.string.donation),

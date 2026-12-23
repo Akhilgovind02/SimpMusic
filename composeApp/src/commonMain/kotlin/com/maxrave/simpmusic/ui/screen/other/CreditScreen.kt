@@ -16,6 +16,7 @@
  * Violations will be reported, including DMCA takedown notices to the
  * hosting service or app store.
  */
+/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
 
 package com.maxrave.simpmusic.ui.screen.other
 
@@ -127,15 +128,12 @@ fun CreditScreen(
             fontSize = scaledSp(13),
         )
 
-        // Developer - clickable, opens dev blog
+        // The LICENSE's additional terms ask for this exact line on this screen.
         Text(
-            text = stringResource(Res.string.maxrave_dev),
+            text = "Based on SimpMusic by maxrave-dev - https://github.com/maxrave-dev/SimpMusic",
             style = typo().bodyMedium,
-            textDecoration = TextDecoration.Underline,
-            modifier =
-                Modifier.clickable {
-                    openUrl("https://maxrave.dev")
-                },
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 25.dp),
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -154,40 +152,6 @@ fun CreditScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-            // Website button
-            TextButton(
-                onClick = {
-                    openUrl("https://simpmusic.org")
-                },
-                modifier =
-                    Modifier
-                        .align(Alignment.Start)
-                        .padding(horizontal = 25.dp)
-                        .defaultMinSize(minHeight = 1.dp, minWidth = 1.dp),
-            ) {
-                Text(text = stringResource(Res.string.website))
-            }
-
-            // Developer blog button
-            TextButton(
-                onClick = {
-                    openUrl("https://www.simpmusic.org/blogs")
-                },
-                modifier =
-                    Modifier
-                        .align(Alignment.Start)
-                        .padding(horizontal = 25.dp)
-                        .defaultMinSize(minHeight = 1.dp, minWidth = 1.dp),
-            ) {
-                Column {
-                    Text(text = stringResource(Res.string.developer_blog))
-                    Text(
-                        text = stringResource(Res.string.developer_blog_tagline),
-                        style = typo().bodySmall,
-                    )
-                }
-            }
-
             // GitHub button
             TextButton(
                 onClick = {

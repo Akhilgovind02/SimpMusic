@@ -16,6 +16,7 @@
  * Violations will be reported, including DMCA takedown notices to the
  * hosting service or app store.
  */
+/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
 
 package com.maxrave.simpmusic.ui.component
 
@@ -324,19 +325,6 @@ internal inline fun <reified T> GridLibraryPlaylist(
                             // The cell decides the width now, so the artwork follows it instead of
                             // being pinned to thumbSize and cropped by a narrower cell.
                             fillMaxWidth = true,
-                        )
-                    }
-
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        val uriHandler = LocalUriHandler.current
-                        SimpMusicChartButton(
-                            modifier =
-                                Modifier.wrapContentWidth().padding(
-                                    vertical = 16.dp,
-                                ),
-                            onClick = {
-                                uriHandler.openUri("https://chart.simpmusic.org")
-                            },
                         )
                     }
 

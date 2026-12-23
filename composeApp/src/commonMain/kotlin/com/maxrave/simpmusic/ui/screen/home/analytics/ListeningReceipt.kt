@@ -16,6 +16,7 @@
  * Violations will be reported, including DMCA takedown notices to the
  * hosting service or app store.
  */
+/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
 
 package com.maxrave.simpmusic.ui.screen.home.analytics
 
@@ -376,11 +377,6 @@ private fun ListeningReceiptPaper(
         Barcode(
             seed = receipt.seed,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 4.dp),
-        )
-        Text(
-            text = "simpmusic.org",
-            modifier = Modifier.fillMaxWidth(),
-            style = mono.copy(fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.Center),
         )
     }
 }

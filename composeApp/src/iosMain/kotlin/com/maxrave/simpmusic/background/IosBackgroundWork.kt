@@ -16,6 +16,7 @@
  * Violations will be reported, including DMCA takedown notices to the
  * hosting service or app store.
  */
+/* Modified by Akhilgovind02 on 2026-12-23: contact with SimpMusic servers removed. */
 
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 
@@ -23,7 +24,6 @@ package com.maxrave.simpmusic.background
 
 import com.maxrave.domain.mediaservice.handler.DownloadHandler
 import com.maxrave.domain.data.entities.DownloadState
-import com.maxrave.ktorext.getEngine
 import com.eygraber.uri.Uri
 import com.maxrave.data.io.IOS_BACKUP_FOLDER
 import com.maxrave.data.io.documentsDirectory
@@ -31,7 +31,6 @@ import com.maxrave.domain.data.entities.ArtistEntity
 import com.maxrave.domain.data.entities.FollowedArtistSingleAndAlbum
 import com.maxrave.domain.data.entities.NotificationEntity
 import com.maxrave.domain.data.model.searchResult.albums.AlbumsResult
-import com.maxrave.domain.extension.epochMillisToLocalDateTime
 import com.maxrave.domain.extension.now
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.repository.AlbumRepository
@@ -46,10 +45,6 @@ import com.maxrave.simpmusic.utils.ComposeResUtils
 import com.maxrave.simpmusic.viewModel.MoreAlbumsViewModel
 import com.maxrave.simpmusic.viewModel.SharedViewModel
 import com.maxrave.simpmusic.viewModel.writeBackupZip
-import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.client.statement.bodyAsText
 import kotlinx.cinterop.ObjCSignatureOverride
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +71,6 @@ import platform.Foundation.timeIntervalSince1970
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
-import platform.UserNotifications.UNAuthorizationStatusAuthorized
-import platform.UserNotifications.UNAuthorizationStatusProvisional
 import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotification
 import platform.UserNotifications.UNNotificationPresentationOptionBanner
@@ -87,12 +80,10 @@ import platform.UserNotifications.UNNotificationResponse
 import platform.UserNotifications.UNUserNotificationCenter
 import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
 import platform.darwin.NSObject
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * What Android's WorkManager jobs do, for iOS: new releases from followed artists (NotifyWork, every
- * 12 h), blog posts (RssFeedNotifyWork, every 24 h while enabled) and the scheduled backup
+ * 12 h) and the scheduled backup
  * (AutoBackupWorker). They run when the app comes to the foreground and when iOS grants the app a
  * background refresh; iOS decides when that is, so "every 12 h" means "at most every 12 h".
  */
@@ -100,12 +91,7 @@ object IosBackgroundWork {
     private const val TAG = "IosBackgroundWork"
     private const val REFRESH_TASK = "com.maxrave.simpmusic.refresh"
     private const val RELEASES_KEY = "simpmusic.lastReleaseCheck"
-    private const val BLOG_KEY = "simpmusic.lastBlogCheck"
     private const val RELEASES_EVERY_MS = 12L * 60 * 60 * 1000
-    private const val BLOG_EVERY_MS = 24L * 60 * 60 * 1000
-    private const val FEED_URL = "https://www.simpmusic.org/rss.xml"
-    private const val LEGACY_POST_URL = "https://maxrave.dev/articles/"
-    private const val WINDOW_MS = 48L * 60L * 60L * 1000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var running: Job? = null
@@ -174,14 +160,6 @@ object IosBackgroundWork {
             runCatching { checkReleases() }
                 .onSuccess { defaults.setDouble(now.toDouble(), RELEASES_KEY) }
                 .onFailure { Logger.e(TAG, "Release check failed: ${it.message}") }
-        }
-        val dataStore = getKoin().get<DataStoreManager>()
-        if (dataStore.blogNotificationEnabled.first() == DataStoreManager.TRUE &&
-            now - defaults.doubleForKey(BLOG_KEY).toLong() >= BLOG_EVERY_MS
-        ) {
-            runCatching { checkBlog() }
-                .onSuccess { defaults.setDouble(now.toDouble(), BLOG_KEY) }
-                .onFailure { Logger.e(TAG, "Blog check failed: ${it.message}") }
         }
     }
 
@@ -283,79 +261,6 @@ object IosBackgroundWork {
             )
         } ?: emptyList()
 
-    // ---------- Blog posts (RssFeedNotifyWork) ----------
-
-    private class RssItem(
-        val title: String,
-        val link: String,
-        val description: String,
-        val pubMillis: Long,
-    )
-
-    private suspend fun checkBlog() {
-        // Record nothing while notifications are off, so posts still inside the window are shown
-        // once the user allows them, as Android does.
-        if (!notificationsAllowed()) return
-        val commonRepository = getKoin().get<CommonRepository>()
-        val xml =
-            HttpClient(getEngine()).use { client ->
-                client.get(FEED_URL) { header("User-Agent", "SimpMusic") }.bodyAsText()
-            }
-        val nowMillis = nowMs()
-        val seenSlugs = HashSet<String>()
-        parseRss(xml).sortedBy { it.pubMillis }.forEach { item ->
-            val withinWindow = item.pubMillis > 0L && (nowMillis - item.pubMillis) <= WINDOW_MS
-            val slug = item.link.slug()
-            if (withinWindow && seenSlugs.add(slug) &&
-                !commonRepository.isNotificationExists(item.link) &&
-                !commonRepository.isNotificationExists(LEGACY_POST_URL + slug)
-            ) {
-                commonRepository.insertNotification(
-                    NotificationEntity(
-                        channelId = "",
-                        name = item.title,
-                        type = NotificationEntity.TYPE_BLOG,
-                        link = item.link,
-                        description = item.description,
-                        time = if (item.pubMillis > 0L) epochMillisToLocalDateTime(item.pubMillis) else now(),
-                    ),
-                )
-                post("blog-$slug", item.title, item.description, item.link)
-            }
-        }
-    }
-
-    private fun parseRss(xml: String): List<RssItem> {
-        fun tag(
-            block: String,
-            name: String,
-        ): String =
-            Regex("<$name(?:\\s[^>]*)?>([\\s\\S]*?)</$name>").find(block)?.groupValues?.get(1)
-                ?.replace(Regex("^\\s*<!\\[CDATA\\[([\\s\\S]*?)]]>\\s*$"), "$1")
-                ?.trim()
-                .orEmpty()
-        return Regex("<item(?:\\s[^>]*)?>([\\s\\S]*?)</item>").findAll(xml).mapNotNull { match ->
-            val block = match.groupValues[1]
-            val link = tag(block, "link")
-            if (link.isEmpty()) null else RssItem(tag(block, "title"), link, tag(block, "description"), parsePubMillis(tag(block, "pubDate")))
-        }.toList()
-    }
-
-    private fun parsePubMillis(pubDate: String): Long {
-        // RFC-822, e.g. "Fri, 26 Jun 2026 19:05:06 GMT"
-        val formatter = NSDateFormatter()
-        formatter.locale = NSLocale(localeIdentifier = "en_US_POSIX")
-        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-        val date = formatter.dateFromString(pubDate) ?: return 0L
-        return (date.timeIntervalSince1970 * 1000).toLong()
-    }
-
-    private fun String.slug(): String =
-        substringBefore('#')
-            .substringBefore('?')
-            .trimEnd('/')
-            .substringAfterLast('/')
-
     // ---------- Auto backup (AutoBackupWorker) ----------
 
     private suspend fun autoBackupIfDue() {
@@ -395,14 +300,6 @@ object IosBackgroundWork {
     }
 
     // ---------- Notifications ----------
-
-    private suspend fun notificationsAllowed(): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            UNUserNotificationCenter.currentNotificationCenter().getNotificationSettingsWithCompletionHandler { settings ->
-                val status = settings?.authorizationStatus
-                continuation.resume(status == UNAuthorizationStatusAuthorized || status == UNAuthorizationStatusProvisional)
-            }
-        }
 
     private fun post(
         id: String,
